@@ -84,7 +84,14 @@ async function fetchText(url, retries = 3) {
   for (let i = 0; i < retries; i++) {
     try {
       const res = await fetch(url, { headers: HEADERS });
-      if (res.ok) return await res.text();
+      if (res.ok) {
+        const txt = await res.text();
+        // Page anti-robot intermittente (« Un instant, s'il vous plait… ») servie en 200 :
+        // la traiter comme un echec, sinon la fiche parait vide et le filtre
+        // « Tout le Maroc » ne se declenche jamais (constate le 2026-12-07).
+        if (/<title>\s*Un instant/i.test(txt)) { await new Promise(r => setTimeout(r, 5000 * (i + 1))); continue; }
+        return txt;
+      }
       if (res.status >= 500) { await new Promise(r => setTimeout(r, 2500 * (i + 1))); continue; }
       return null;
     } catch { await new Promise(r => setTimeout(r, 2500 * (i + 1))); }
@@ -160,6 +167,9 @@ async function main() {
       // les villes Souss-Massa) : le champ "Ville" de la fiche detail est la seule
       // source fiable pour detecter ces annonces nationales hors-perimetre.
       if (/tout\s+le\s+maroc/i.test(d.villeDetail || '')) { continue; }
+      // Fiche sans champ « Ville » = page non analysable : on ne peut pas verifier
+      // qu'elle est dans le perimetre, on l'ignore plutot que de deviner.
+      if (!d.villeDetail) { console.log(`  fiche illisible, ignoree : ${card.id}`); continue; }
       const ville = c.ville; // filtre par ville canonique
       const emploi_metier = card.title.replace(/\s+/g, ' ').trim();
       if (!emploi_metier) continue;
