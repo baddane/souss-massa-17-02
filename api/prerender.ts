@@ -430,14 +430,21 @@ export default async function handler(req: Request) {
     return Response.redirect(`${url.origin}/index.html`, 302);
   }
 
-  const send = (html: string, status = 200) =>
+  // Cache CDN : une page reussie est gardee 24 h (revalidation en arriere-plan
+  // pendant 7 jours). Avec 5 min, chaque passage d'un robot sur les ~500 offres
+  // relancait la fonction : c'est ce qui a epuise le quota « Fluid Active CPU »
+  // du plan gratuit Vercel (alerte du 09/12/2026). Chaque deploiement (import
+  // d'offres) vide de toute facon le cache, et une offre nouvelle a une URL
+  // nouvelle. Les replis (Supabase muet, erreur) restent en cache court pour
+  // ne pas figer une page degradee.
+  const send = (html: string, status = 200, long = false) =>
     new Response(html, {
       status,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
-        // Cache CDN court + revalidation en arriere-plan : une offre modifiee
-        // remonte vite, sans taper Supabase a chaque visite.
-        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=86400',
+        'Cache-Control': long
+          ? 'public, s-maxage=86400, stale-while-revalidate=604800'
+          : 'public, s-maxage=300, stale-while-revalidate=3600',
       },
     });
 
@@ -460,9 +467,9 @@ export default async function handler(req: Request) {
       return send(shell.replace(
         /<meta\s+name="robots"[^>]*>/i,
         '<meta name="robots" content="noindex, follow" />',
-      ), 404);
+      ), 404, true);
     }
-    return send(inject(shell, meta));
+    return send(inject(shell, meta), 200, true);
   } catch {
     return send(shell);
   }

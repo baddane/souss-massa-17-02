@@ -132,7 +132,7 @@ ${urls}
       status: 200,
       headers: {
         'Content-Type': 'application/xml',
-        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+        'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=86400',
       },
     });
   } catch {
