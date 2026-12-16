@@ -26,6 +26,9 @@ const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, jobTitle, jobR
   // Consentement CVtheque : coche par defaut (comportement historique) mais
   // desormais decochable, et respecte cote base (migration 024).
   const [consent, setConsent] = useState(true);
+  // Publication anonymisee sur la CVtheque publique : finalite DISTINCTE de la
+  // consultation par les recruteurs inscrits, donc case separee, NON cochee.
+  const [consentPublic, setConsentPublic] = useState(false);
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   // Ce que le candidat vient de deposer. Le formulaire de candidature collecte
   // deja NOM, EMAIL, TELEPHONE et CV — c'est-a-dire tous les champs du profil.
@@ -128,20 +131,28 @@ const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, jobTitle, jobR
       const candidatureId = crypto.randomUUID();
 
       // Bucket prive : on stocke le chemin (cv_path), l'admin genere une URL signee.
-      const { error: insertError } = await supabaseOffers
-        .from('candidatures')
-        .insert({
-          id: candidatureId,
-          job_ref: jobRef,
-          job_title: jobTitle,
-          company_name: companyName,
-          candidate_name: form.name,
-          candidate_email: form.email,
-          candidate_phone: form.phone || null,
-          cv_path: filePath,
-          cv_filename: fileName,
-          consent_cvtheque: consent,
-        });
+      const ligne: Record<string, unknown> = {
+        id: candidatureId,
+        job_ref: jobRef,
+        job_title: jobTitle,
+        company_name: companyName,
+        candidate_name: form.name,
+        candidate_email: form.email,
+        candidate_phone: form.phone || null,
+        cv_path: filePath,
+        cv_filename: fileName,
+        consent_cvtheque: consent,
+      };
+      // `consent_public` n'est envoye que coche : tant que la migration 039
+      // n'est pas appliquee, une colonne inconnue ferait echouer la candidature.
+      if (consent && consentPublic) ligne.consent_public = true;
+
+      let { error: insertError } = await supabaseOffers.from('candidatures').insert(ligne);
+      if (insertError && 'consent_public' in ligne && /consent_public/.test(insertError.message || '')) {
+        // Migration pas encore en base : la candidature passe avant la publication.
+        delete ligne.consent_public;
+        ({ error: insertError } = await supabaseOffers.from('candidatures').insert(ligne));
+      }
 
       if (insertError) throw insertError;
 
@@ -351,6 +362,21 @@ const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, jobTitle, jobR
               <span className="block text-xs text-gray-400 mt-0.5">{t('apply.consentHelp')}</span>
             </span>
           </label>
+
+          {consent && (
+            <label className="flex items-start gap-3 text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={consentPublic}
+                onChange={(e) => setConsentPublic(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-blue-600"
+              />
+              <span>
+                {t('cvpub.consent')}
+                <span className="block text-xs text-gray-400 mt-0.5">{t('cvpub.consentHelp')}</span>
+              </span>
+            </label>
+          )}
 
           <button
             type="submit"

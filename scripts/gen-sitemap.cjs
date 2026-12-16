@@ -53,6 +53,7 @@ async function main() {
     { url: '/offres', priority: '0.9', changefreq: 'daily' },
     { url: '/recruter', priority: '0.8', changefreq: 'monthly' },
     { url: '/cvtheque-gratuite', priority: '0.8', changefreq: 'weekly' },
+    { url: '/cvtheque', priority: '0.8', changefreq: 'daily' },
     { url: '/cabinet-recrutement-agadir', priority: '0.7', changefreq: 'monthly' },
     { url: '/observatoire', priority: '0.8', changefreq: 'daily' },
     { url: '/outils', priority: '0.8', changefreq: 'weekly' },

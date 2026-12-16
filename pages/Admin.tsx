@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import { supabaseOffers } from '../src/services/supabase';
 import { moderationService, CompanyProfile } from '../src/services/companyService';
 import { cvthequeService, CvthequeRow } from '../src/services/cvthequeService';
+import CvthequePubliquePanel from '../components/CvthequePubliquePanel';
 import CvthequeExplorer from '../components/CvthequeExplorer';
 import ClaimOffersPanel from '../components/ClaimOffersPanel';
 import CredentialsTab from '../components/CredentialsTab';
@@ -1302,6 +1303,7 @@ const Admin: React.FC = () => {
 
       {activeTab === 'cvtheque' && (
         <>
+          {!cvDetailMobile && <CvthequePubliquePanel />}
           {/* Import. Escamote en vue detail sur mobile : il repousserait le CV
               hors du premier ecran alors qu'on vient de demander a le lire. */}
           <div className={`bg-white p-5 rounded-xl border border-gray-200 mb-6 ${cvDetailMobile ? 'hidden lg:block' : ''}`}>

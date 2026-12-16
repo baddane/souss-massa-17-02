@@ -339,6 +339,67 @@ async function cityMeta(slug: string): Promise<Meta> {
   };
 }
 
+// --- CVtheque publique /cvtheque[/metier|ville/{slug}] ----------------------
+// Profils ANONYMISES, publies avec un accord distinct du candidat (migration
+// 039). Les fonctions RPC ne renvoient ni nom, ni e-mail, ni telephone : ce
+// pre-rendu ne peut donc rien exposer de plus que la page elle-meme.
+async function cvthequeMeta(kind: 'hub' | 'metier' | 'ville', slug: string): Promise<Meta> {
+  const index = await sbGet('rpc/cvtheque_public_index');
+  if (index === null) return { ...emptyMeta(), degraded: true };
+
+  const total = Number(index.find((e: any) => e.kind === 'total')?.n || 0);
+  const entree = kind === 'hub' ? null : index.find((e: any) => e.kind === kind && e.slug === slug);
+  if (kind !== 'hub' && !entree) return emptyMeta();     // metier/ville sans profil → 404
+
+  const qs = kind === 'metier' ? `&p_metier=${encodeURIComponent(slug)}`
+    : kind === 'ville' ? `&p_ville=${encodeURIComponent(slug)}` : '';
+  const profils = (await sbGet(`rpc/cvtheque_publics?p_limit=40${qs}`)) || [];
+  const n = entree ? Number(entree.n) : total;
+  const pl = n > 1 ? 's' : '';
+
+  const title = kind === 'metier' ? `CV ${entree.label} — profils de candidats à Agadir et Souss-Massa`
+    : kind === 'ville' ? `CV de candidats à ${entree.label} — CVthèque gratuite`
+    : 'CVthèque gratuite Souss-Massa : profils de candidats en accès libre';
+  const h1 = kind === 'metier' ? `Profils ${entree.label}` : kind === 'ville' ? `Candidats à ${entree.label}` : 'CVthèque en accès libre';
+  const description = clamp(kind === 'hub'
+    ? `${total || 'Des'} profils de candidats de la région Souss-Massa (Agadir, Inezgane, Taroudant…) consultables gratuitement, par métier et par ville. Contact du candidat sur demande.`
+    : `${n} profil${pl} ${kind === 'metier' ? `en ${entree.label}` : `à ${entree.label}`} : métier, niveau d'études, expérience et compétences. Consultation gratuite, mise en relation par e-mail.`, 158);
+  const canonical = `${SITE_URL}/cvtheque${kind === 'hub' ? '' : `/${kind}/${slug}`}`;
+
+  const liens = (k: string) => index.filter((e: any) => e.kind === k).map((e: any) =>
+    `<li><a href="${SITE_URL}/cvtheque/${k}/${encodeURIComponent(e.slug)}">${esc(e.label)} (${esc(e.n)})</a></li>`).join('');
+
+  return {
+    title: `${title} | ${SITE_NAME}`,
+    description,
+    canonical,
+    type: 'website',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: h1,
+      numberOfItems: n,
+      itemListElement: profils.slice(0, 30).map((p: any, i: number) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        url: `${SITE_URL}/cvtheque/profil/${p.code}`,
+        name: p.intitule || p.metier_label,
+      })),
+    },
+    body: `
+      <h1>${esc(h1)}</h1>
+      <p>${esc(n)} profil${pl} anonymisé${pl} de candidats de la région Souss-Massa, publiés avec leur accord. Coordonnées jamais affichées : mise en relation par e-mail.</p>
+      <ul>${profils.slice(0, 40).map((p: any) =>
+        `<li><a href="${SITE_URL}/cvtheque/profil/${esc(p.code)}">${esc(p.intitule || p.metier_label)}</a>` +
+        ` — ${esc([p.ville, p.niveau, p.experience_years != null ? `${p.experience_years} an(s) d'expérience` : ''].filter(Boolean).join(', '))}` +
+        `${p.competences?.length ? ` — ${esc(p.competences.slice(0, 8).join(', '))}` : ''}</li>`,
+      ).join('')}</ul>
+      <h2>Par métier</h2><ul>${liens('metier')}</ul>
+      <h2>Par ville</h2><ul>${liens('ville')}</ul>`,
+    found: true,
+  };
+}
+
 function emptyMeta(): Meta {
   return { title: '', description: '', canonical: '', type: 'website', found: false };
 }
@@ -454,11 +515,15 @@ export default async function handler(req: Request) {
     const article = /^\/observatoire\/([^/?#]+)/.exec(path);
     const company = /^\/recrutement\/([^/?#]+)/.exec(path);
     const city = /^\/offres\/([^/?#]+)/.exec(path);
+    const cvList = /^\/cvtheque\/(metier|ville)\/([^/?#]+)/.exec(path);
+    const cvHub = /^\/cvtheque\/?$/.test(path);
 
     if (offer) meta = await offerMeta(decodeURIComponent(offer[1]));
     else if (article) meta = await articleMeta(decodeURIComponent(article[1]));
     else if (company) meta = await companyMeta(decodeURIComponent(company[1]));
     else if (city) meta = await cityMeta(decodeURIComponent(city[1]));
+    else if (cvList) meta = await cvthequeMeta(cvList[1] as 'metier' | 'ville', decodeURIComponent(cvList[2]));
+    else if (cvHub) meta = await cvthequeMeta('hub', '');
 
     if (!meta || meta.degraded) return send(shell);        // Supabase muet : statu quo
     if (!meta.found) {

@@ -69,6 +69,7 @@ const Footer: React.FC = () => {
               <Link to={INSCRIPTION_CANDIDAT_OUVERTE ? '/inscription-candidat' : '/deposer-mon-cv'} className="hover:text-white transition-colors">{t('nav.depositCv')}</Link>
               <Link to="/recruter" className="hover:text-white transition-colors">{t('nav.postOffer')}</Link>
               <Link to="/cvtheque-gratuite" className="hover:text-white transition-colors">{t('nav.cvtheque')}</Link>
+              <Link to="/cvtheque" className="hover:text-white transition-colors">{t('nav.cvthequePublique')}</Link>
             </nav>
           </div>
         </div>

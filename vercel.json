@@ -19,6 +19,15 @@
       ]
     },
     {
+      "source": "/cvtheque/(profil|consentement)(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
       "source": "/(.*).js",
       "headers": [
         {
@@ -65,6 +74,18 @@
     {
       "source": "/offres/:ville",
       "destination": "/api/prerender?p=/offres/:ville"
+    },
+    {
+      "source": "/cvtheque",
+      "destination": "/api/prerender?p=/cvtheque"
+    },
+    {
+      "source": "/cvtheque/metier/:slug",
+      "destination": "/api/prerender?p=/cvtheque/metier/:slug"
+    },
+    {
+      "source": "/cvtheque/ville/:slug",
+      "destination": "/api/prerender?p=/cvtheque/ville/:slug"
     },
     {
       "source": "/(.*)",

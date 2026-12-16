@@ -46,6 +46,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (!(adm.ok && (await adm.json()) === true)) return json(403, { error: 'Réservé à l’administrateur' });
 
     const body = await parseBody(req);
+    if (body.mode === 'consentement') return json(200, await demandesConsentement(sb, Number(body.limite) || 10));
     const id = String(body.id || '');
     if (!/^[0-9a-f-]{36}$/i.test(id)) return json(400, { error: 'id requis' });
 
@@ -81,4 +82,72 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   } catch (e: any) {
     return json(500, { error: String(e?.message || e) });
   }
+}
+
+// --- Demande d'accord pour la CVtheque publique (migration 039) ------------
+//
+// Mode du MEME endpoint plutot qu'une nouvelle fonction : le plan Vercel
+// limite le nombre de fonctions serverless.
+//
+// - Lot court (25 maximum, 10 par defaut), declenche a la main par l'admin :
+//   on regarde les rebonds entre deux lots (reputation du domaine).
+// - Cibles : fiches consentantes pour les recruteurs, non publiees, jamais
+//   sollicitees, avec une vraie adresse (jamais @comptes.soussmassa-rh.com).
+// - `consent_demande_le` est pose AVANT l'envoi : un double clic ou un rejeu
+//   ne sollicite jamais deux fois la meme personne.
+// - Le message ne publie rien : il renvoie vers une page ou le candidat voit
+//   l'apercu exact et choisit. Sans reponse, rien ne change.
+async function demandesConsentement(sb: Record<string, string>, limite: number) {
+  const n = Math.min(Math.max(Math.floor(limite), 1), 25);
+  const r = await fetch(
+    `${SUPABASE_URL}/rest/v1/cvtheque?select=id,email,consent_token`
+    + `&visible_recruteurs=is.true&public_web=is.false&consent_demande_le=is.null`
+    + `&email=not.ilike.*%40comptes.soussmassa-rh.com&email=not.is.null`
+    + `&order=created_at.desc&limit=${n}`,
+    { headers: sb },
+  );
+  if (!r.ok) throw new Error(`Lecture CVthèque : ${r.status} ${(await r.text()).slice(0, 200)}`);
+  const cibles: { id: string; email: string; consent_token: string }[] = (await r.json())
+    .filter((c: any) => c.consent_token && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c.email || '').trim()));
+  if (!cibles.length) return { ok: true, envoyes: 0, echecs: [], restantes: 0 };
+
+  await fetch(`${SUPABASE_URL}/rest/v1/cvtheque?id=in.(${cibles.map((c) => c.id).join(',')})`, {
+    method: 'PATCH', headers: { ...sb, Prefer: 'return=minimal' },
+    body: JSON.stringify({ consent_demande_le: new Date().toISOString() }),
+  });
+
+  let envoyes = 0;
+  const echecs: { email: string; erreur: string }[] = [];
+  for (const c of cibles) {
+    const lien = `https://www.soussmassa-rh.com/cvtheque/consentement?t=${c.consent_token}`;
+    const texte = [
+      'Bonjour,',
+      'Vous avez déposé votre CV sur SoussMassa-RH, le portail de l\'emploi de la région Souss-Massa. Il est aujourd\'hui consulté par les entreprises inscrites sur le site.',
+      'Pour multiplier vos chances d\'être repéré, nous ouvrons une CVthèque en ligne consultable par tous les employeurs. Votre profil n\'y apparaîtra que si vous l\'acceptez, et sous une forme anonymisée : métier, ville, niveau d\'études, expérience, compétences et langues. Jamais votre nom, votre téléphone, votre e-mail ni votre CV. Un employeur intéressé vous écrira par notre intermédiaire, et vous restez libre de répondre.',
+      `Voir l'aperçu de votre profil et choisir :\n${lien}`,
+      'Sans réponse de votre part, rien ne change : votre profil reste non publié. Vous pourrez revenir sur votre choix à tout moment avec ce même lien.',
+      'L\'équipe SoussMassa-RH',
+    ].join('\n\n');
+    try {
+      await sendBrevoEmail({
+        to: c.email.trim(),
+        subject: 'Votre profil dans la CVthèque en ligne de SoussMassa-RH ?',
+        html: corpsMessage(texte),
+        text: texteMessage(texte),
+        replyTo: 'contact@soussmassa-rh.com',
+        tags: ['cvtheque-consentement'],
+      });
+      envoyes++;
+    } catch (e: any) {
+      echecs.push({ email: c.email, erreur: String(e?.message || e).slice(0, 200) });
+    }
+  }
+
+  const reste = await fetch(
+    `${SUPABASE_URL}/rest/v1/cvtheque?select=id&visible_recruteurs=is.true&public_web=is.false&consent_demande_le=is.null`
+    + `&email=not.ilike.*%40comptes.soussmassa-rh.com&email=not.is.null`,
+    { method: 'HEAD', headers: { ...sb, Prefer: 'count=exact' } },
+  );
+  const restantes = Number((reste.headers.get('content-range') || '').split('/')[1]) || 0;
+  return { ok: true, envoyes, echecs, restantes };
 }

@@ -96,7 +96,19 @@ export default async function handler() {
     ));
     const companyPages = companySlugs.map(s => ({ url: `/recrutement/${s}`, priority: '0.6', changefreq: 'weekly' }));
 
-    const allPages = [...staticPages, ...sectorPages, ...cityPages, ...recruiterPages, ...companyPages];
+    // CVtheque publique : hub + listes metier/ville ayant au moins un profil
+    // publie. Les fiches individuelles sont en noindex et restent hors sitemap.
+    const cvIndexRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/cvtheque_public_index`, {
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+    }).catch(() => null);
+    const cvIndex: any[] = cvIndexRes && cvIndexRes.ok ? await cvIndexRes.json().catch(() => []) : [];
+    const cvthequePages = Array.isArray(cvIndex) && cvIndex.length ? [
+      { url: '/cvtheque', priority: '0.8', changefreq: 'daily' },
+      ...cvIndex.filter((e) => (e.kind === 'metier' || e.kind === 'ville') && Number(e.n) > 0)
+        .map((e) => ({ url: `/cvtheque/${e.kind}/${encodeURIComponent(e.slug)}`, priority: '0.6', changefreq: 'weekly' })),
+    ] : [];
+
+    const allPages = [...staticPages, ...sectorPages, ...cityPages, ...recruiterPages, ...companyPages, ...cvthequePages];
 
     const urls = allPages
       .map(p => `  <url>
