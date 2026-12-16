@@ -1130,6 +1130,11 @@ et indexable, un passage au payant étant envisagé dans 1-2 ans. Pages :
   « CVthèque publique — profil CODE ») ; l'admin retrouve le candidat par son
   code dans le panneau CVthèque publique et transmet. Les coordonnées ne sont
   jamais données au demandeur. Jamais de téléphone ni de WhatsApp proposé.
+- **Compteur par recruteur** (panneau admin) : les demandes sont regroupées
+  par `sender_email` depuis `messages` (aucune table ni migration). Repère
+  « Proposer un forfait » à partir de **3 demandes** (décision du 16/12/2026) ;
+  aucun paiement n'existe encore. Ne pas changer le préfixe de sujet
+  « CVthèque publique — profil » sans adapter ce regroupement.
 - Familles de métiers : la **seule** définition est `cvtheque_metier()` en SQL
   (lue par le site, le pré-rendu et le sitemap). L'ordre des `when` compte.
 - Pages destinées aux recruteurs en français (comme Recruter/CVthequeGratuite) ;
