@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabaseOffers } from '../src/services/supabase';
 import { useConfirm } from '../src/hooks/useConfirm';
+import { toutesLesLignes } from '../src/services/toutesLesLignes';
 
 // Admin > CVtheque : pilotage de la CVtheque PUBLIQUE (migration 039).
 //
@@ -9,6 +10,15 @@ import { useConfirm } from '../src/hooks/useConfirm';
 // envoi : chaque candidat choisit lui-meme sur la page du lien recu.
 
 interface Stats { publies: number; sollicites: number; eligibles: number }
+
+// Demandes de mise en relation regroupees par recruteur (e-mail). Pas de
+// table dediee : elles vivent deja dans `messages`, avec un sujet fixe pose par
+// `cvthequePubliqueService.contacter`. A partir de la 3e demande, le recruteur
+// est mur pour un forfait (decision de l'exploitant du 16/12/2026) — aucun
+// paiement n'existe encore, c'est un simple repere.
+interface Demandeur { email: string; nom: string; n: number; profils: string[]; derniere: string }
+const SEUIL_FORFAIT = 3;
+const SUJET = 'CVthèque publique — profil';
 
 const ADRESSE_TECHNIQUE = '%@comptes.soussmassa-rh.com';
 
@@ -25,6 +35,25 @@ export default function CvthequePubliquePanel() {
   const [rapport, setRapport] = useState<string>('');
   const [code, setCode] = useState('');
   const [trouve, setTrouve] = useState<string>('');
+  const [demandeurs, setDemandeurs] = useState<Demandeur[]>([]);
+
+  const chargerDemandeurs = async () => {
+    const { data } = await toutesLesLignes((debut, fin) =>
+      (supabaseOffers.from('messages') as any).select('id,sender_name,sender_email,subject,created_at')
+        .ilike('subject', `${SUJET}%`)
+        .order('created_at', { ascending: false }).order('id').range(debut, fin));
+    const parEmail = new Map<string, Demandeur>();
+    for (const m of (data || []) as any[]) {
+      const email = String(m.sender_email || '').trim().toLowerCase();
+      if (!email) continue;
+      const d: Demandeur = parEmail.get(email) || { email, nom: m.sender_name || '', n: 0, profils: [], derniere: m.created_at };
+      d.n++;
+      const code = String(m.subject).slice(SUJET.length).trim();
+      if (code && !d.profils.includes(code)) d.profils.push(code);
+      parEmail.set(email, d);
+    }
+    setDemandeurs(Array.from(parEmail.values()).sort((a, b) => b.n - a.n || b.derniere.localeCompare(a.derniere)));
+  };
 
   // Une demande de contact cite le code public : l'admin retrouve ici a qui
   // la transmettre (lecture admin, RLS `cvtheque_admin_all`).
@@ -50,7 +79,7 @@ export default function CvthequePubliquePanel() {
     setStats({ publies, sollicites, eligibles });
   };
 
-  useEffect(() => { charger(); }, []);
+  useEffect(() => { charger(); chargerDemandeurs(); }, []);
 
   const envoyer = async (limite: number) => {
     if (!(await confirmer({
@@ -108,6 +137,37 @@ export default function CvthequePubliquePanel() {
             placeholder="Code d'un profil (ex. 7F3K2A9B)" className="px-3 py-1.5 border border-gray-300 rounded-lg font-mono" />
           <button onClick={chercher} className="px-3 py-1.5 rounded-lg border border-gray-300 font-semibold">Retrouver le candidat</button>
           {trouve && <span className="text-gray-700">{trouve}</span>}
+        </div>
+      )}
+      {demandeurs.length > 0 && (
+        <div className="mt-4">
+          <h4 className="text-sm font-bold text-gray-900">
+            Recruteurs ayant demandé une mise en relation
+            <span className="ms-2 font-normal text-gray-500">
+              ({demandeurs.length} · {demandeurs.filter((d) => d.n >= SEUIL_FORFAIT).length} à {SEUIL_FORFAIT} demandes ou plus : candidats à un forfait)
+            </span>
+          </h4>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-start text-xs text-gray-500">
+                <th className="text-start py-1 pe-3">Recruteur</th><th className="text-start py-1 pe-3">E-mail</th>
+                <th className="text-start py-1 pe-3">Demandes</th><th className="text-start py-1 pe-3">Profils</th><th className="text-start py-1">Dernière</th>
+              </tr></thead>
+              <tbody>
+                {demandeurs.map((d) => (
+                  <tr key={d.email} className={`border-t border-gray-100 ${d.n >= SEUIL_FORFAIT ? 'bg-amber-50' : ''}`}>
+                    <td className="py-1.5 pe-3">{d.nom || '—'}</td>
+                    <td className="py-1.5 pe-3 font-mono text-xs">{d.email}</td>
+                    <td className="py-1.5 pe-3 font-bold">
+                      {d.n}{d.n >= SEUIL_FORFAIT && <span className="ms-2 text-xs font-semibold text-amber-700 bg-amber-100 rounded-full px-2 py-0.5">Proposer un forfait</span>}
+                    </td>
+                    <td className="py-1.5 pe-3 font-mono text-xs">{d.profils.join(', ')}</td>
+                    <td className="py-1.5 text-xs text-gray-500">{new Date(d.derniere).toLocaleDateString('fr-FR')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
