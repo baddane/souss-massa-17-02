@@ -158,8 +158,11 @@ const ApplyModal: React.FC<ApplyModalProps> = ({ isOpen, onClose, jobTitle, jobR
 
       // Prevenir l'entreprise. Best-effort : la candidature est deja enregistree,
       // un echec d'email ne doit pas la faire echouer aux yeux du candidat.
+      // `keepalive` : la verification de l'adresse du recruteur prend quelques
+      // secondes, l'envoi doit survivre a la fermeture de la page.
       fetch('/api/notify-application', {
         method: 'POST',
+        keepalive: true,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: candidatureId }),
       }).catch(() => { /* silencieux */ });
