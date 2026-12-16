@@ -32,6 +32,9 @@ import CvthequeGratuite from './pages/CvthequeGratuite';
 import CabinetRecrutementAgadir from './pages/CabinetRecrutementAgadir';
 import CompanyJobs from './pages/CompanyJobs';
 import CityJobs from './pages/CityJobs';
+import CvthequePublique from './pages/CvthequePublique';
+import CvthequeProfil from './pages/CvthequeProfil';
+import CvthequeConsentement from './pages/CvthequeConsentement';
 import { AuthProvider } from './contexts/AuthContext';
 import { LanguageProvider, useLanguage } from './src/i18n/LanguageContext';
 import { ConfirmProvider } from './src/hooks/useConfirm';
@@ -70,6 +73,11 @@ const AppShell: React.FC = () => {
             <Route path="/recruter" element={<Recruter />} />
             <Route path="/recruter/:ville" element={<Recruter />} />
             <Route path="/cvtheque-gratuite" element={<CvthequeGratuite />} />
+            <Route path="/cvtheque" element={<CvthequePublique mode="hub" />} />
+            <Route path="/cvtheque/metier/:slug" element={<CvthequePublique mode="metier" />} />
+            <Route path="/cvtheque/ville/:slug" element={<CvthequePublique mode="ville" />} />
+            <Route path="/cvtheque/profil/:code" element={<CvthequeProfil />} />
+            <Route path="/cvtheque/consentement" element={<CvthequeConsentement />} />
             <Route path="/cabinet-recrutement-agadir" element={<CabinetRecrutementAgadir />} />
             <Route path="/recrutement/:slug" element={<CompanyJobs />} />
             <Route path="/inscription-entreprise" element={<CompanyRegister />} />

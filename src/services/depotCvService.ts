@@ -30,6 +30,8 @@ export interface DepotCv {
   ville: string;
   poste: string;
   fichier: File;
+  /** Accord explicite pour la CVtheque publique (profil anonymise). */
+  publier?: boolean;
 }
 
 const rand = (n = 5) => Math.random().toString(36).slice(2, 2 + n);
@@ -87,7 +89,7 @@ export const depotCvService = {
     // `deposer_cv` (migration 036) contourne cela proprement : elle ne renvoie
     // que « cree » ou « doublon », jamais de donnees, et pose elle-meme les
     // colonnes de controle — le formulaire ne peut plus les soumettre.
-    const { data, error } = await supabaseOffers.rpc('deposer_cv', {
+    const params: Record<string, unknown> = {
       p_nom: d.nom_complet.trim(),
       p_email: d.email.trim().toLowerCase(),
       p_telephone: d.telephone.trim(),
@@ -104,7 +106,16 @@ export const depotCvService = {
       p_langues: analyse?.langues || [],
       p_keywords: analyse?.keywords || [],
       p_raw_text: analyse?.raw_text || null,
-    });
+    };
+    // `p_public` n'est transmis que coche : avant la migration 039, la fonction
+    // ne le connait pas et PostgREST refuserait l'appel. Si c'est le cas, on
+    // rejoue sans — le depot du CV passe avant la publication.
+    if (d.publier) params.p_public = true;
+    let { data, error } = await supabaseOffers.rpc('deposer_cv', params);
+    if (error && d.publier && /p_public|deposer_cv|function/i.test(error.message || '')) {
+      delete params.p_public;
+      ({ data, error } = await supabaseOffers.rpc('deposer_cv', params));
+    }
 
     if (error) {
       await supabaseOffers.storage.from(BUCKET).remove([chemin]);

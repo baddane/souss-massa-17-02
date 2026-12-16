@@ -1097,6 +1097,44 @@ elle en a exactement deux, comme avant : `cvtheque_admin_all` et
 > fiche** en anonyme, **0** pour un compte connecte non valide, 131 pour une
 > entreprise validee.
 
+## CVthèque PUBLIQUE — profils anonymisés en accès libre (migration `039`)
+
+Décision de l'exploitant (16/12/2026) : rendre la CVthèque consultable par tous
+et indexable, un passage au payant étant envisagé dans 1-2 ans. Pages :
+`/cvtheque` (hub), `/cvtheque/metier/{slug}`, `/cvtheque/ville/{slug}`
+(indexées, pré-rendues par `api/prerender.ts`, dans le sitemap),
+`/cvtheque/profil/{code}` (**noindex**) et `/cvtheque/consentement?t=…` (noindex).
+
+- **Consentement DISTINCT** (`cvtheque.public_web`, défaut `false`) : l'accord
+  `visible_recruteurs` portait sur des entreprises inscrites et validées, une
+  publication indexée par Google est une autre finalité (loi 09-08). Aucune
+  fiche existante n'est publiée par la migration. Preuve : `public_le` +
+  `public_source` (`lien_email`, `depot_spontane`, `candidature`).
+- **Trois voies d'accord, toutes explicites et non cochées par défaut** :
+  case du dépôt spontané (`deposer_cv(…, p_public)`), case de la candidature
+  (`candidatures.consent_public`, n'agit que sur une fiche NOUVELLE), et lien
+  e-mail à jeton secret (`consent_token`) pour les inscrits existants — envoyé
+  par lots depuis Admin > CVthèque (mode `consentement` de `api/send-outbox`,
+  pas de nouvelle fonction Vercel). Un formulaire anonyme ne publie JAMAIS une
+  fiche existante : sinon n'importe qui publierait le profil d'un tiers.
+- **Pseudonymisation** : les fonctions `cvtheque_publics`, `cvtheque_public_profil`,
+  `cvtheque_public_index` (SECURITY DEFINER) ne renvoient que métier (famille
+  normalisée par `cvtheque_metier()`), intitulé nettoyé (e-mails, numéros, URL
+  retirés), ville, niveau, années d'expérience, compétences, langues, mois
+  d'inscription. Jamais nom, e-mail, téléphone, quartier, diplôme détaillé
+  (école + année = ré-identification), texte du CV ni fichier. `cvtheque` n'a
+  toujours **aucune policy anon**.
+- **Retrait** : `visible_recruteurs = false` force `public_web = false`
+  (trigger `cvtheque_garde_publication`), et le lien e-mail permet de retirer.
+- **Contact** : formulaire sur la fiche → table `messages` (sujet
+  « CVthèque publique — profil CODE ») ; l'admin retrouve le candidat par son
+  code dans le panneau CVthèque publique et transmet. Les coordonnées ne sont
+  jamais données au demandeur. Jamais de téléphone ni de WhatsApp proposé.
+- Familles de métiers : la **seule** définition est `cvtheque_metier()` en SQL
+  (lue par le site, le pré-rendu et le sitemap). L'ordre des `when` compte.
+- Pages destinées aux recruteurs en français (comme Recruter/CVthequeGratuite) ;
+  cases et page de consentement trilingues (`cvpub.*`).
+
 ## Observatoire de l'emploi (rubrique editoriale SEO)
 
 Rubrique `/observatoire` (hub) + `/observatoire/{slug}` (article) : analyses du marche du travail

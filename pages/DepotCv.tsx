@@ -25,6 +25,8 @@ const DepotCv: React.FC = () => {
   const [form, setForm] = useState(VIDE);
   const [fichier, setFichier] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
+  // Publication anonymisee (CVtheque publique) : finalite distincte, case a part, non cochee.
+  const [consentPublic, setConsentPublic] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [fait, setFait] = useState(false);
   const champFichier = useRef<HTMLInputElement>(null);
@@ -53,7 +55,7 @@ const DepotCv: React.FC = () => {
     if (!consent) { toast.error(t('depot.errConsent')); return; }
 
     setEnvoi(true);
-    const r = await depotCvService.deposer({ ...form, fichier: fichier as File });
+    const r = await depotCvService.deposer({ ...form, fichier: fichier as File, publier: consentPublic });
     setEnvoi(false);
 
     // Meme message que le depot soit nouveau ou deja connu : annoncer
@@ -64,7 +66,7 @@ const DepotCv: React.FC = () => {
   };
 
   const recommencer = () => {
-    setForm(VIDE); setFichier(null); setConsent(false); setFait(false);
+    setForm(VIDE); setFichier(null); setConsent(false); setConsentPublic(false); setFait(false);
     if (champFichier.current) champFichier.current.value = '';
   };
 
@@ -149,6 +151,15 @@ const DepotCv: React.FC = () => {
                 <span className="text-sm text-gray-700">
                   {t('depot.consent')}
                   <span className="block text-xs text-gray-500 mt-1">{t('depot.consentHelp')}</span>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-3 bg-gray-50 rounded-xl p-4 cursor-pointer">
+                <input type="checkbox" checked={consentPublic} onChange={(e) => setConsentPublic(e.target.checked)}
+                  className="mt-1 w-4 h-4 accent-orange-500 shrink-0" />
+                <span className="text-sm text-gray-700">
+                  {t('cvpub.consent')}
+                  <span className="block text-xs text-gray-500 mt-1">{t('cvpub.consentHelp')}</span>
                 </span>
               </label>
 
