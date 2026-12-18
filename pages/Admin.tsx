@@ -16,6 +16,7 @@ import { outreachService, OutreachTarget, OUTREACH_STATUTS, EMAIL_RE } from '../
 import InvitationCampaignPanel from '../components/InvitationCampaignPanel';
 import RelancePanel from '../components/RelancePanel';
 import OutboxPanel from '../components/OutboxPanel';
+import CvEnvoisPanel from '../components/CvEnvoisPanel';
 import { slugify } from '../components/SEO';
 import { SOUSS_MASSA_CITIES } from '../constants';
 import { toutesLesLignes } from '../src/services/toutesLesLignes';
@@ -1015,6 +1016,7 @@ const Admin: React.FC = () => {
 
       {activeTab === 'entreprises' && (
         <>
+          <CvEnvoisPanel />
           {companies.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-xl border border-gray-200">
               <p className="text-gray-500">Aucune entreprise inscrite</p>

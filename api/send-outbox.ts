@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { sendBrevoEmail } from './_brevo.js';
 import { corpsMessage, texteMessage } from './_gabarit.js';
+import { envoyerEnAttente, verifierAdresse } from './_cvRecruteur.js';
 
 // Envoi d'un message de la file « Messages préparés » (table `outbox`).
 //
@@ -47,6 +48,21 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     const body = await parseBody(req);
     if (body.mode === 'consentement') return json(200, await demandesConsentement(sb, Number(body.limite) || 10));
+    // CV des candidatures restees en attente d'une adresse verifiee
+    // (api/_cvRecruteur.ts). Mode du meme endpoint : pas de nouvelle fonction.
+    if (body.mode === 'cv_attente') {
+      const companyId = String(body.company_id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(companyId)) return json(400, { error: 'company_id requis' });
+      return json(200, await envoyerEnAttente(sb, companyId, Number(body.limite) || 10));
+    }
+    // Controle d'une adresse AVANT de la valider (format, MX, rebonds Brevo) :
+    // l'admin ne doit pas pouvoir valider une adresse qui rebondit.
+    if (body.mode === 'verifier_adresse') {
+      const v = await verifierAdresse(sb, String(body.email || ''), { adminSeulement: true });
+      // « non confirmée » est justement ce que la validation admin va lever.
+      const techniqueOk = !v.ok && /non confirmée/.test(v.raison || '');
+      return json(200, v.ok || techniqueOk ? { ok: true } : { ok: false, raison: v.raison });
+    }
     const id = String(body.id || '');
     if (!/^[0-9a-f-]{36}$/i.test(id)) return json(400, { error: 'id requis' });
 

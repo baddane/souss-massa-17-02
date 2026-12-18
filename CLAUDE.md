@@ -840,6 +840,32 @@ entreprises validees, **sans information ni possibilite de refus**.
 - Variable facultative **`CRON_SECRET`** (Vercel) : si elle existe, Vercel
   l'envoie en `Authorization: Bearer` et l'endpoint refuse tout autre appelant.
 
+### CV joint a l'e-mail de candidature (migration `040`, `api/_cvRecruteur.ts`)
+
+Decision de l'exploitant (16/12/2026) : le CV part en piece jointe de l'e-mail
+« Nouvelle candidature », **uniquement vers une adresse verifiee** — une adresse
+erronee remettrait le CV d'un candidat a un inconnu. La verification **echoue
+fermee** (tout doute vaut refus) :
+1. format valide, pas un identifiant technique ;
+2. domaine avec enregistrement MX (`node:dns`) ;
+3. aucun rebond / blocage / plainte chez Brevo (evenements 90 j + liste de
+   blocage transactionnelle) ;
+4. preuve d'appartenance : le recruteur s'est **deja connecte** avec cette
+   adresse comme login, ou l'admin l'a **validee** (table `emails_verifies`).
+
+Adresse non confirmee mais saine → notification **sans CV** (comme avant).
+Adresse invalide / rebond / identifiant technique sans adresse validee → **rien
+ne part**, `notified_company` reste `false`. Pour un identifiant technique,
+la destination est l'e-mail de l'onglet Prospection, **seulement s'il est
+valide par l'admin**. Journal `cv_envois` (une ligne par candidature) affiche
+dans l'onglet **Entreprises** (`components/CvEnvoisPanel.tsx`) : raison du
+blocage, bouton « Valider cette adresse » (re-controle format/MX/rebonds via
+`send-outbox` mode `verifier_adresse`), puis « Envoyer les candidatures en
+attente » (mode `cv_attente`, 30 derniers jours, lots de 10). Pas de nouvelle
+fonction Vercel. Le recruteur repond directement au candidat (`replyTo`).
+Le consentement est celui de la candidature (« Votre CV sera envoyé
+directement au recruteur ») : le CV ne part qu'au proprietaire de l'offre.
+
 ### Rapprochement offre → profils
 
 Chaque offre de l'espace entreprise porte un bouton **« Profils correspondants »**
